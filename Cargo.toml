@@ -1,0 +1,94 @@
+[package]
+name = "rurl"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A safe, fast and reliable command-line HTTP client"
+license = "GPL-3.0-only"
+readme = "README.md"
+keywords = ["http", "cli", "curl", "client"]
+categories = ["command-line-utilities", "network-programming"]
+
+[[bin]]
+name = "rurl"
+path = "src/main.rs"
+
+[lib]
+name = "rurl"
+path = "src/lib.rs"
+
+[dependencies]
+anstyle = "1.0.15"
+async-compression = { version = "0.4.54", default-features = false, features = ["tokio", "gzip", "zlib", "deflate", "brotli", "zstd"] }
+aws-lc-rs = { version = "1.19", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.23.1"
+bytes = "1.12.2"
+clap = { version = "4.6.10", features = ["derive", "env", "wrap_help"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+getrandom = "0.4.3"
+http = "1.6.0"
+http-body-util = "0.1.5"
+httpdate = "1.0.3"
+hyper = { version = "1.13.0", default-features = false, features = ["client", "http1", "http2"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio"] }
+mime_guess = "2.0.5"
+percent-encoding = "2.3.2"
+rpassword = "7.5.5"
+rustls = { version = "0.23.48", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+rustls-pki-types = "1.16.0"
+rustls-platform-verifier = "0.7.1"
+rustls-webpki = { version = "0.103", default-features = false, features = ["alloc"] }
+secrecy = "0.10.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["arbitrary_precision", "preserve_order"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "net", "io-util", "io-std", "fs", "time", "signal", "macros", "sync"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
+url = "2.5.9"
+zeroize = "1.9.2"
+
+[dev-dependencies]
+assert_cmd = "2.2.2"
+hyper = { version = "1.13.0", features = ["server", "http1", "http2"] }
+hyper-util = { version = "0.1.21", features = ["server", "server-auto", "tokio", "http1", "http2"] }
+predicates = "3.1.4"
+rcgen = "0.14.11"
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+# Pedantic lints that are noise for a CLI application.
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+struct_excessive_bools = "allow"
+fn_params_excessive_bools = "allow"
+too_many_lines = "allow"
+single_match_else = "allow"
+similar_names = "allow"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = true
+debug = false

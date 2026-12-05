@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+      - run: cargo check --locked
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+      - uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+  install-scripts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: install.sh (install, reinstall, uninstall)
+        if: runner.os != 'Windows'
+        run: |
+          p="$RUNNER_TEMP/rurl"
+          sh ./install.sh --yes --prefix "$p"
+          "$p/bin/rurl" --version
+          sh ./install.sh --yes --no-build --prefix "$p"
+          sh ./install.sh --yes --uninstall --prefix "$p"
+          test ! -e "$p/bin/rurl"
+      - name: install.ps1 (PowerShell 7)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Join-Path $env:RUNNER_TEMP 'rurl'
+          .\install.ps1 -Yes -Prefix $p
+          & (Join-Path $p 'bin\rurl.exe') --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\install.ps1 -Yes -Uninstall -Prefix $p
+          if (Test-Path (Join-Path $p 'bin\rurl.exe')) { exit 1 }
+      - name: install.ps1 (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $p = Join-Path $env:RUNNER_TEMP 'rurl51'
+          .\install.ps1 -Yes -NoBuild -NoModifyPath -Prefix $p
+          & (Join-Path $p 'bin\rurl.exe') --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: install.cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call install.cmd -Yes -NoBuild -NoModifyPath -Prefix "%RUNNER_TEMP%\rurlcmd" || exit /b 1
+          "%RUNNER_TEMP%\rurlcmd\bin\rurl.exe" --version || exit /b 1
+
+  install-bsd:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: freebsd
+            prepare: pkg install -y rust cmake llvm
+          - os: openbsd
+            prepare: pkg_add rust cmake llvm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and install on ${{ matrix.os }}
+        if: matrix.os == 'freebsd'
+        uses: vmactions/freebsd-vm@v1
+        with:
+          prepare: ${{ matrix.prepare }}
+          run: |
+            sh ./install.sh --yes --prefix /tmp/rurl
+            /tmp/rurl/bin/rurl --version
+            sh ./install.sh --yes --uninstall --prefix /tmp/rurl
+      - name: Build and install on ${{ matrix.os }}
+        if: matrix.os == 'openbsd'
+        uses: vmactions/openbsd-vm@v1
+        with:
+          prepare: ${{ matrix.prepare }}
+          run: |
+            sh ./install.sh --yes --prefix /tmp/rurl
+            /tmp/rurl/bin/rurl --version
+            sh ./install.sh --yes --uninstall --prefix /tmp/rurl
+
+  fuzz-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - run: cargo install cargo-fuzz --locked
+      - name: Run each fuzz target for 60 seconds
+        run: |
+          for t in request_items json_format sanitize download_filename netrc; do
+            cargo fuzz run "$t" -- -max_total_time=60 -max_len=4096
+          done

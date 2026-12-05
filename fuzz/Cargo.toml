@@ -1,0 +1,51 @@
+[package]
+name = "rurl-fuzz"
+version = "0.0.0"
+publish = false
+license = "GPL-3.0-only"
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rurl = { path = ".." }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "request_items"
+path = "fuzz_targets/request_items.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "json_format"
+path = "fuzz_targets/json_format.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sanitize"
+path = "fuzz_targets/sanitize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "download_filename"
+path = "fuzz_targets/download_filename.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "netrc"
+path = "fuzz_targets/netrc.rs"
+test = false
+doc = false
+bench = false
