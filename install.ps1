@@ -146,7 +146,7 @@ if ($Uninstall) {
         Write-Step "nothing to remove: $Target does not exist"
     } else {
         if (-not (Test-RurlBinary $Target)) { Fail "$Target does not look like rurl; refusing to remove it" }
-        if (-not (Confirm-Action "remove $Target?")) { Fail 'aborted' }
+        if (-not (Confirm-Action "remove ${Target}?")) { Fail 'aborted' }
         Remove-Item -LiteralPath $Target -Force
         Write-Ok "removed $Target"
         foreach ($dir in @($BinDir, (Split-Path $BinDir -Parent))) {
