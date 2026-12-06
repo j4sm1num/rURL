@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Reading the response body: decoding, limits, idle timeouts, and handing
 //! chunks to a sink (stdout printer or download file).

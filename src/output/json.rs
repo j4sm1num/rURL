@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! A validating JSON pretty-printer that works on tokens, so the output is
 //! byte-for-byte faithful: numbers keep their exact spelling (`1e400`,

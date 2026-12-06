@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 The rurl authors
+# Copyright (C) 2026 The rURL authors
 
 <#
 .SYNOPSIS
-    Installs rurl on Windows from this source tree.
+    Installs rURL on Windows from this source tree.
 
 .DESCRIPTION
-    Builds rurl with cargo (release, --locked) and installs rurl.exe into
+    Builds rURL with cargo (release, --locked) and installs rurl.exe into
     <Prefix>\bin, adding that directory to the user PATH. No administrator
     rights are needed for the default location.
 
@@ -161,7 +161,7 @@ if ($Uninstall) {
 
 $cargoToml = Join-Path $SourceDir 'Cargo.toml'
 if (-not (Test-Path -LiteralPath $cargoToml) -or -not (Select-String -LiteralPath $cargoToml -Pattern '^name = "rurl"' -Quiet)) {
-    Fail 'run this script from the rurl source tree (Cargo.toml not found next to it)'
+    Fail 'run this script from the rURL source tree (Cargo.toml not found next to it)'
 }
 
 $arch = $env:PROCESSOR_ARCHITECTURE
@@ -206,7 +206,7 @@ if (-not $NoBuild) {
     if ("$versionText" -notmatch '^rustc (\d+)\.(\d+)\.(\d+)') { Fail "cannot determine the rustc version ($versionText)" }
     $rustVersion = [version]"$($Matches[1]).$($Matches[2]).$($Matches[3])"
     if ($rustVersion -lt $MinRust) {
-        Fail "Rust $rustVersion is too old; rurl needs $MinRust or newer (run: rustup update stable)"
+        Fail "Rust $rustVersion is too old; rURL needs $MinRust or newer (run: rustup update stable)"
     }
     Write-Step "using Rust $rustVersion"
 

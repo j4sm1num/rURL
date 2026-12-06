@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Streaming response decoding (gzip, deflate, br, zstd) with a counter of
 //! raw (compressed) bytes, used for progress and decompression-bomb checks.

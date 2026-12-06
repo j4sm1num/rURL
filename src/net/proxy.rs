@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! HTTP proxy support: environment variables, `NO_PROXY` matching and the
 //! `CONNECT` tunnel used for https targets.

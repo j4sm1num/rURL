@@ -1,6 +1,6 @@
-# rurl
+# rURL
 
-A safe, fast and reliable command-line HTTP client written in Rust, with an httpie-style syntax.
+A safe, fast and reliable command-line HTTP client written in Rust, with an httpie-style syntax. The command is `rurl`.
 Built on `tokio` + `hyper` 1.x + `rustls`, with no OpenSSL and no `unsafe` code in the project itself.
 
 ```sh
@@ -47,7 +47,7 @@ How the scripts behave:
   `install.sh` never edits shell profiles; it only prints the line to add to `PATH`.
   `install.ps1` adds the directory to the user `PATH` unless you pass `-NoModifyPath`.
 - **Safe replacement.** The binary is copied to a temporary file next to the target and atomically renamed.
-  An existing file named `rurl` that is not rurl is never replaced or removed without confirmation.
+  An existing file named `rurl` that is not rURL is never replaced or removed without confirmation.
 - **Clear errors.** The scripts check the Rust version and look for a C compiler (Xcode CLT, build-essential, VC++ Build Tools).
   If something is missing, they print the command that installs it on your OS.
 
@@ -95,7 +95,7 @@ For the full list of flags, run `rurl --help`.
   Downgrades from https to http are refused unless `--allow-insecure-redirect` is given.
   `Authorization`, `Cookie` and `Proxy-Authorization` are dropped when the origin changes.
 - **Secrets:** passwords are kept in `SecretString` and zeroed when freed. Printed output masks credentials and cookies (`Basic ****`, `Set-Cookie: sid=****; Path=/`) unless `--show-secrets` is given.
-  If `-a user` has no password, rurl prompts for it on the terminal; `-a @FILE` and `RURL_AUTH` keep credentials out of the command line.
+  If `-a user` has no password, rURL prompts for it on the terminal; `-a @FILE` and `RURL_AUTH` keep credentials out of the command line.
   With `--netrc`, credentials come from `~/.netrc` (or `$NETRC`); on Unix the file is ignored if anyone but its owner can access it (`chmod 600`).
 - **Terminal:** escape sequences from the server (ANSI/OSC, C1, bidi) are escaped. Binary data is not written to a terminal.
 - **Files:** a file name from `Content-Disposition` is reduced to a safe basename (`../../x` becomes `x`).
@@ -146,5 +146,5 @@ Pipeline: `cli` (arguments, request items, URL, config) → `request` (body, aut
 
 ## License
 
-rurl is distributed under the terms of the GNU General Public License, version 3 only (`GPL-3.0-only`).
+rURL is distributed under the terms of the GNU General Public License, version 3 only (`GPL-3.0-only`).
 The full license text is in [LICENSE](LICENSE).

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Credentials handling. Secrets live in `SecretString` (zeroized on drop),
 //! and the produced header values are marked sensitive.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Happy Eyeballs v2 (RFC 8305) connection racing: start with the first
 //! address, start the next one every 250 ms or as soon as an attempt fails,

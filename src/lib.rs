@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
-//! rurl — a safe, fast and reliable command-line HTTP client.
+//! rURL — a safe, fast and reliable command-line HTTP client.
 //!
 //! The binary (`main.rs`) is a thin wrapper around [`run`].
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Connection establishment: DNS -> Happy Eyeballs -> proxy tunnel -> TLS ->
 //! HTTP/1.1 or HTTP/2 handshake, with a timing for every stage.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Name resolution through the system resolver (`getaddrinfo`, so
 //! `/etc/hosts` and the OS configuration apply), with `--resolve` overrides

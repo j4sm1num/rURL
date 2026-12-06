@@ -11,7 +11,7 @@ ignore = []
 [licenses]
 confidence-threshold = 0.9
 allow = [
-    # rurl itself.
+    # rURL itself.
     "GPL-3.0-only",
     # Dependencies (all GPLv3-compatible).
     "MIT",

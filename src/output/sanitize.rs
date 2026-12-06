@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Neutralize terminal control sequences in untrusted text before it is
 //! written to a terminal. A server must not be able to move the cursor,

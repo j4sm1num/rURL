@@ -1,11 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 The rurl authors
+# Copyright (C) 2026 The rURL authors
 #
-# rurl installer for Linux, macOS and BSD systems
+# rURL installer for Linux, macOS and BSD systems
 # (FreeBSD, OpenBSD, NetBSD, DragonFly BSD).
 #
-# Builds rurl from this source tree with cargo and installs the binary.
+# Builds rURL from this source tree with cargo and installs the binary.
 # POSIX sh only: works with dash, ash/busybox, BSD sh, ksh, bash and zsh.
 #
 #   ./install.sh                     install to ~/.local/bin (or /usr/local/bin as root)
@@ -50,7 +50,7 @@ die()  { printf '%s\n' "${C_RED}rurl-install: error:${C_OFF} $*" >&2; exit 1; }
 
 usage() {
     cat <<EOF
-Install rurl from source (Linux, macOS, FreeBSD, OpenBSD, NetBSD, DragonFly).
+Install rURL from source (Linux, macOS, FreeBSD, OpenBSD, NetBSD, DragonFly).
 
 Usage: ./install.sh [options]
 
@@ -235,7 +235,7 @@ fi
 # ---- prerequisites -------------------------------------------------------------
 
 [ -f "$SRC_DIR/Cargo.toml" ] && grep -q '^name = "rurl"' "$SRC_DIR/Cargo.toml" \
-    || die "run this script from the rurl source tree (Cargo.toml not found next to it)"
+    || die "run this script from the rURL source tree (Cargo.toml not found next to it)"
 
 say "system: $OS $(uname -m); installing to $TARGET"
 
@@ -287,7 +287,7 @@ if [ "$NO_BUILD" -eq 0 ]; then
             OpenBSD|NetBSD) upd="upgrade the rust package" ;;
             *) upd="run: rustup update stable" ;;
         esac
-        die "Rust $rust_version is too old; rurl needs $MSRV_MAJOR.$MSRV_MINOR or newer ($upd)"
+        die "Rust $rust_version is too old; rURL needs $MSRV_MAJOR.$MSRV_MINOR or newer ($upd)"
     fi
     say "using Rust $rust_version"
 

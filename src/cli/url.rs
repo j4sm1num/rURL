@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! URL normalization: default scheme, `:port` shorthand for localhost, and
 //! strict rejection of anything that is not a plain http(s) URL.

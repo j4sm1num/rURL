@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Copyright (C) 2026 The rurl authors
+// Copyright (C) 2026 The rURL authors
 
 //! Minimal `.netrc` support with a permission check: the file is ignored
 //! (with a warning) unless only its owner can read it.
