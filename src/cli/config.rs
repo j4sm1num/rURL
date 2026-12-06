@@ -4,7 +4,7 @@
 //! Optional configuration file with default command-line options.
 //!
 //! Location: `$RURL_CONFIG`, else `$XDG_CONFIG_HOME/rurl/config.toml`,
-//! else `~/.config/rurl/config.toml`.
+//! else `~/.config/rurl/config.toml` (`%APPDATA%\rurl\config.toml` on Windows).
 //!
 //! ```toml
 //! default_options = ["--follow", "--timeout=30s"]
@@ -25,13 +25,25 @@ struct ConfigFile {
 }
 
 fn config_path() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("RURL_CONFIG") {
-        return Some(PathBuf::from(p));
+    config_path_from(|name| std::env::var_os(name), cfg!(windows))
+}
+
+/// `$RURL_CONFIG`, else `$XDG_CONFIG_HOME/rurl/config.toml`, else
+/// `%APPDATA%\rurl\config.toml` on Windows or `~/.config/rurl/config.toml`
+/// elsewhere. Empty variables are treated as unset.
+fn config_path_from(var: impl Fn(&str) -> Option<OsString>, windows: bool) -> Option<PathBuf> {
+    let var = |name: &str| var(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(p) = var("RURL_CONFIG") {
+        return Some(p);
     }
-    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
-        return Some(PathBuf::from(xdg).join("rurl").join("config.toml"));
-    }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("rurl").join("config.toml"))
+    let dir = if let Some(xdg) = var("XDG_CONFIG_HOME") {
+        xdg
+    } else if windows {
+        var("APPDATA")?
+    } else {
+        var("HOME")?.join(".config")
+    };
+    Some(dir.join("rurl").join("config.toml"))
 }
 
 /// Options that must never be enabled globally from a config file.
@@ -110,6 +122,41 @@ mod tests {
         assert!(!is_forbidden("--verify", Some("/etc/ca.pem")));
         assert!(is_forbidden("--allow-insecure-redirect", None));
         assert!(!is_forbidden("--follow", None));
+    }
+
+    #[test]
+    fn config_location() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == name)
+                    .map(|(_, v)| OsString::from(v))
+            }
+        };
+        let tail = |p: &str| PathBuf::from(p).join("rurl").join("config.toml");
+
+        let all = env(&[
+            ("RURL_CONFIG", "/x/c.toml"),
+            ("XDG_CONFIG_HOME", "/xdg"),
+            ("HOME", "/home/u"),
+            ("APPDATA", "/appdata"),
+        ]);
+        assert_eq!(config_path_from(all, false), Some(PathBuf::from("/x/c.toml")));
+
+        let xdg = env(&[
+            ("XDG_CONFIG_HOME", "/xdg"),
+            ("HOME", "/home/u"),
+            ("APPDATA", "/appdata"),
+        ]);
+        assert_eq!(config_path_from(xdg, true), Some(tail("/xdg")));
+
+        let plain = env(&[("RURL_CONFIG", ""), ("HOME", "/home/u"), ("APPDATA", "/appdata")]);
+        assert_eq!(config_path_from(plain, false), Some(tail("/home/u/.config")));
+        assert_eq!(config_path_from(plain, true), Some(tail("/appdata")));
+
+        assert_eq!(config_path_from(env(&[]), false), None);
+        assert_eq!(config_path_from(env(&[("HOME", "/home/u")]), true), None);
     }
 
     #[test]

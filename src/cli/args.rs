@@ -39,6 +39,9 @@ EXIT CODES:
     version,
     about,
     disable_help_flag = true,
+    // Config-file defaults come first in argv; a later occurrence on the
+    // command line must override them instead of being a usage error.
+    args_override_self = true,
     after_help = AFTER_HELP,
     max_term_width = 100
 )]
@@ -401,5 +404,23 @@ mod tests {
     fn clap_definition_is_valid() {
         use clap::CommandFactory;
         Args::command().debug_assert();
+    }
+
+    #[test]
+    fn later_options_override_earlier_ones() {
+        let args = Args::try_parse_from([
+            "rurl",
+            "--timeout=30s",
+            "--follow",
+            "--pin=sha256//a",
+            "--timeout=5s",
+            "--follow",
+            "--pin=sha256//b",
+            "example.org",
+        ])
+        .unwrap();
+        assert_eq!(args.timeout, Some(Duration::from_secs(5)));
+        assert!(args.follow);
+        assert_eq!(args.pin, ["sha256//a", "sha256//b"]);
     }
 }
