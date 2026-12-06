@@ -194,7 +194,24 @@ fn connection_refused_is_network_error() {
         .arg(format!("http://127.0.0.1:{port}/"))
         .assert()
         .code(6)
-        .stderr(predicate::str::contains("failed to connect"));
+        .stderr(predicate::str::contains(format!(
+            "failed to connect to 127.0.0.1:{port}: "
+        )))
+        .stderr(predicate::str::contains(format!("127.0.0.1:{port}: 127.0.0.1")).not());
+}
+
+#[test]
+fn h2_prior_knowledge_through_a_proxy_is_refused() {
+    rurl()
+        .args([
+            "--proxy",
+            "http://127.0.0.1:9",
+            "--http2-prior-knowledge",
+            "http://example.com/",
+        ])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("cannot be used through an HTTP proxy"));
 }
 
 #[test]
@@ -365,6 +382,34 @@ fn output_refuses_to_overwrite() {
         .assert()
         .success();
     assert_eq!(std::fs::read(&out).unwrap(), b"data");
+}
+
+#[test]
+fn output_dash_writes_body_to_stdout() {
+    let s = TestServer::start();
+    rurl()
+        .args(["-o", "-", &s.url("/download")])
+        .assert()
+        .success()
+        .stdout("data")
+        .stderr(predicate::str::contains("Saved").not());
+    rurl()
+        .args(["-c", "-o", "-", &s.url("/download")])
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("--continue needs a regular file"));
+}
+
+#[cfg(unix)]
+#[test]
+fn output_to_a_device_writes_in_place() {
+    let s = TestServer::start();
+    rurl()
+        .args(["-o", "/dev/null", &s.url("/download")])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("Wrote 4 B"));
+    assert!(!std::fs::metadata("/dev/null").unwrap().is_file());
 }
 
 #[test]

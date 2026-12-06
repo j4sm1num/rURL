@@ -471,8 +471,33 @@ fn link_no_clobber(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+/// `--output` targets that are written to directly instead of through a
+/// partial file and a rename: `-` (stdout) and anything that exists but is
+/// neither a regular file nor a directory, such as `/dev/null` or a FIFO.
+/// Renaming over those would replace the device node itself.
+pub fn is_direct_target(path: &Path) -> bool {
+    path.as_os_str() == "-" || fs::metadata(path).is_ok_and(|m| !m.is_file() && !m.is_dir())
+}
+
+/// Open a direct target for writing (see [`is_direct_target`]).
+pub async fn open_direct(path: &Path) -> Result<Box<dyn Write + Send>> {
+    if path.as_os_str() == "-" {
+        return Ok(Box::new(io::stdout()));
+    }
+    // Opening a FIFO blocks until a reader appears: do it off the runtime.
+    let file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .await
+        .map_err(|e| Error::io(format!("cannot open '{}'", path.display()), e))?;
+    Ok(Box::new(file.into_std().await))
+}
+
 /// Fail early (before any network I/O) when `--output` would clobber a file.
 pub fn check_output_target(path: &Path, overwrite: bool) -> Result<()> {
+    if is_direct_target(path) {
+        return Ok(());
+    }
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
         && !parent.is_dir()
     {

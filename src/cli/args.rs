@@ -101,7 +101,7 @@ pub struct Args {
     pub timing: bool,
 
     // ---- Downloads ---------------------------------------------------------
-    /// Write the response body to FILE (refuses to overwrite without --overwrite)
+    /// Write the response body to FILE, or to stdout with '-' (refuses to replace a file without --overwrite)
     #[arg(short = 'o', long, value_name = "FILE", help_heading = "Download")]
     pub output: Option<PathBuf>,
 
@@ -155,7 +155,7 @@ pub struct Args {
     #[arg(long, value_name = "DURATION", value_parser = parse_duration, help_heading = "Network")]
     pub timeout: Option<Duration>,
 
-    /// Time limit for DNS + TCP connect, and separately for the TLS handshake
+    /// Time limit for DNS + TCP connect (+ proxy CONNECT), and separately for the TLS handshake
     #[arg(long, value_name = "DURATION", value_parser = parse_duration, default_value = "10s", help_heading = "Network")]
     pub connect_timeout: Duration,
 

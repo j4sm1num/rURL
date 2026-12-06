@@ -5,7 +5,7 @@
 //! HTTP/1.1 or HTTP/2 handshake, with a timing for every stage.
 
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
@@ -17,7 +17,7 @@ use rustls::ClientConfig;
 use rustls::pki_types::ServerName;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
-use tokio::time::timeout;
+use tokio::time::{timeout, timeout_at};
 use tokio_rustls::client::TlsStream;
 use url::Url;
 
@@ -96,6 +96,16 @@ impl AsyncWrite for MaybeTls {
             MaybeTls::Plain(s) => s.is_write_vectored(),
             MaybeTls::Tls(s) => s.is_write_vectored(),
         }
+    }
+}
+
+/// What a failed connection was aimed at: `host:port (address)` for a name,
+/// just the address for an IP literal.
+fn connect_target(host: &str, port: u16, addr: Option<SocketAddr>) -> String {
+    match (host.parse::<IpAddr>(), addr) {
+        (Ok(ip), _) => SocketAddr::new(ip, port).to_string(),
+        (Err(_), Some(addr)) => format!("{host}:{port} ({addr})"),
+        (Err(_), None) => format!("{host}:{port}"),
     }
 }
 
@@ -200,23 +210,35 @@ impl Connector {
             None => (host.as_str(), port),
         };
 
+        // Prior-knowledge HTTP/2 to a plain-http URL would be spoken to the
+        // proxy itself, which forward proxies do not support.
+        if !https && proxy.is_some() && self.pref == HttpPref::Http2PriorKnowledge {
+            return Err(Error::usage(
+                "--http2-prior-knowledge cannot be used through an HTTP proxy for http:// URLs \
+                 (use https://, or bypass the proxy with --no-proxy)",
+            ));
+        }
+
         // Prepare TLS before touching the network, so configuration errors
         // (bad CA file, bad client key) are reported first.
         let tls_config = if https { Some(self.tls_config()?) } else { None };
 
+        // DNS, TCP connect and the proxy CONNECT share one deadline.
+        let deadline = tokio::time::Instant::now() + self.connect_timeout;
+
         let start = Instant::now();
-        let addrs = timeout(self.connect_timeout, self.resolver.resolve(dial_host, dial_port))
+        let addrs = timeout_at(deadline, self.resolver.resolve(dial_host, dial_port))
             .await
             .map_err(|_| Error::Timeout(Stage::Connect))??;
         timings.dns = Some(start.elapsed());
 
         let start = Instant::now();
-        let (mut tcp, peer) = timeout(self.connect_timeout, happy_eyeballs::connect(&addrs))
+        let (mut tcp, peer) = timeout_at(deadline, happy_eyeballs::connect(&addrs))
             .await
             .map_err(|_| Error::Timeout(Stage::Connect))?
-            .map_err(|source| Error::Connect {
-                target: format!("{dial_host}:{dial_port}"),
-                source,
+            .map_err(|e| Error::Connect {
+                target: connect_target(dial_host, dial_port, e.addr),
+                source: e.source,
             })?;
         timings.connect = Some(start.elapsed());
 
@@ -229,12 +251,9 @@ impl Connector {
 
         let (io, use_h2, absolute_form) = if let Some(config) = tls_config {
             if let Some(p) = proxy {
-                timeout(
-                    self.connect_timeout,
-                    proxy::connect_tunnel(&mut tcp, p, &host, port),
-                )
-                .await
-                .map_err(|_| Error::Timeout(Stage::Proxy))??;
+                timeout_at(deadline, proxy::connect_tunnel(&mut tcp, p, &host, port))
+                    .await
+                    .map_err(|_| Error::Timeout(Stage::Proxy))??;
             }
             let start = Instant::now();
             let server_name = ServerName::try_from(host.clone()).map_err(|_| Error::InvalidUrl {
@@ -317,5 +336,22 @@ impl Connector {
             info,
             absolute_form,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connect_target_names_the_address_once() {
+        let v4: SocketAddr = "10.0.0.1:443".parse().unwrap();
+        assert_eq!(connect_target("10.0.0.1", 443, Some(v4)), "10.0.0.1:443");
+        assert_eq!(connect_target("::1", 80, None), "[::1]:80");
+        assert_eq!(
+            connect_target("example.com", 443, Some(v4)),
+            "example.com:443 (10.0.0.1:443)"
+        );
+        assert_eq!(connect_target("example.com", 443, None), "example.com:443");
     }
 }

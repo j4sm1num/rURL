@@ -8,14 +8,17 @@ use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::task::{Context, Poll, ready};
 
-use async_compression::tokio::bufread::{BrotliDecoder, GzipDecoder, ZlibDecoder, ZstdDecoder};
+use async_compression::tokio::bufread::{
+    BrotliDecoder, DeflateDecoder, GzipDecoder, ZlibDecoder, ZstdDecoder,
+};
 use futures_util::TryStreamExt;
 use http::HeaderMap;
 use http::header::CONTENT_ENCODING;
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
-use tokio::io::{AsyncRead, BufReader};
+use tokio::io::{AsyncBufRead, AsyncRead, BufReader, ReadBuf};
 use tokio_util::io::StreamReader;
 
 use crate::error::{Error, Result};
@@ -69,7 +72,10 @@ pub fn reader(body: Incoming, encodings: &[Encoding], raw: Arc<AtomicU64>) -> Bo
         .inspect_ok(move |chunk| {
             raw.fetch_add(chunk.len() as u64, Ordering::Relaxed);
         });
-    let mut r: BodyReader = Box::pin(StreamReader::new(stream));
+    decode_layers(Box::pin(StreamReader::new(stream)), encodings)
+}
+
+fn decode_layers(mut r: BodyReader, encodings: &[Encoding]) -> BodyReader {
     for enc in encodings.iter().rev() {
         let buffered = BufReader::with_capacity(64 * 1024, r);
         r = match enc {
@@ -78,12 +84,56 @@ pub fn reader(body: Incoming, encodings: &[Encoding], raw: Arc<AtomicU64>) -> Bo
                 d.multiple_members(true);
                 Box::pin(d)
             }
-            Encoding::Deflate => Box::pin(ZlibDecoder::new(buffered)),
+            Encoding::Deflate => Box::pin(DeflateAuto::Detect(buffered)),
             Encoding::Brotli => Box::pin(BrotliDecoder::new(buffered)),
             Encoding::Zstd => Box::pin(ZstdDecoder::new(buffered)),
         };
     }
     r
+}
+
+/// `Content-Encoding: deflate` means zlib-wrapped data (RFC 9110), but some
+/// servers send a raw deflate stream. The first bytes tell them apart.
+enum DeflateAuto {
+    Detect(BufReader<BodyReader>),
+    Zlib(ZlibDecoder<BufReader<BodyReader>>),
+    Raw(DeflateDecoder<BufReader<BodyReader>>),
+    Done,
+}
+
+/// Whether `head` starts with a valid zlib header (RFC 1950): method 8,
+/// window size at most 32 KiB, and a header checksum divisible by 31.
+fn looks_like_zlib(head: &[u8]) -> bool {
+    match head {
+        [] => true,
+        [cmf] => cmf & 0x0f == 8 && cmf >> 4 <= 7,
+        [cmf, flg, ..] => {
+            cmf & 0x0f == 8 && cmf >> 4 <= 7 && ((u16::from(*cmf) << 8) | u16::from(*flg)) % 31 == 0
+        }
+    }
+}
+
+impl AsyncRead for DeflateAuto {
+    fn poll_read(self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        loop {
+            match this {
+                DeflateAuto::Zlib(d) => return Pin::new(d).poll_read(cx, buf),
+                DeflateAuto::Raw(d) => return Pin::new(d).poll_read(cx, buf),
+                DeflateAuto::Done => return Poll::Ready(Ok(())),
+                DeflateAuto::Detect(r) => {
+                    let zlib = looks_like_zlib(ready!(Pin::new(r).poll_fill_buf(cx))?);
+                    if let DeflateAuto::Detect(r) = std::mem::replace(this, DeflateAuto::Done) {
+                        *this = if zlib {
+                            DeflateAuto::Zlib(ZlibDecoder::new(r))
+                        } else {
+                            DeflateAuto::Raw(DeflateDecoder::new(r))
+                        };
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -108,5 +158,36 @@ mod tests {
         assert_eq!(parse_encodings(&h("compress")).unwrap(), None);
         assert!(parse_encodings(&h("gzip,gzip,gzip,gzip")).is_err());
         assert_eq!(parse_encodings(&HeaderMap::new()).unwrap(), Some(vec![]));
+    }
+
+    #[tokio::test]
+    async fn deflate_accepts_zlib_and_raw_streams() {
+        use async_compression::tokio::bufread::{DeflateEncoder, ZlibEncoder};
+        use tokio::io::AsyncReadExt;
+
+        let data = b"deflated content ".repeat(100);
+        let mut zlib = Vec::new();
+        ZlibEncoder::new(&data[..]).read_to_end(&mut zlib).await.unwrap();
+        let mut raw = Vec::new();
+        DeflateEncoder::new(&data[..])
+            .read_to_end(&mut raw)
+            .await
+            .unwrap();
+        assert!(looks_like_zlib(&zlib));
+        assert!(!looks_like_zlib(&raw));
+
+        for encoded in [zlib, raw, Vec::new()] {
+            let expect_empty = encoded.is_empty();
+            let mut r = decode_layers(Box::pin(std::io::Cursor::new(encoded)), &[Encoding::Deflate]);
+            let mut out = Vec::new();
+            let res = r.read_to_end(&mut out).await;
+            if expect_empty {
+                // An empty body is not a valid zlib stream either way.
+                assert!(res.is_err() || out.is_empty());
+            } else {
+                res.unwrap();
+                assert_eq!(out, data);
+            }
+        }
     }
 }

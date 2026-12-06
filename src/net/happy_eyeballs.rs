@@ -34,11 +34,18 @@ async fn connect_one(addr: SocketAddr) -> io::Result<TcpStream> {
     Ok(stream)
 }
 
+/// All attempts failed: the error of the last one, and its address.
+#[derive(Debug)]
+pub struct ConnectError {
+    pub addr: Option<SocketAddr>,
+    pub source: io::Error,
+}
+
 /// Race connection attempts. The caller applies the overall timeout.
-pub async fn connect(addrs: &[SocketAddr]) -> io::Result<(TcpStream, SocketAddr)> {
+pub async fn connect(addrs: &[SocketAddr]) -> Result<(TcpStream, SocketAddr), ConnectError> {
     let mut queue = addrs.iter().copied();
     let mut pending: FuturesUnordered<Attempt> = FuturesUnordered::new();
-    let mut last_err: Option<io::Error> = None;
+    let mut last_err: Option<ConnectError> = None;
 
     if let Some(first) = queue.next() {
         pending.push(attempt(first));
@@ -50,7 +57,7 @@ pub async fn connect(addrs: &[SocketAddr]) -> io::Result<(TcpStream, SocketAddr)
             Some((addr, result)) = pending.next() => match result {
                 Ok(stream) => return Ok((stream, addr)),
                 Err(e) => {
-                    last_err = Some(io::Error::new(e.kind(), format!("{addr}: {e}")));
+                    last_err = Some(ConnectError { addr: Some(addr), source: e });
                     // A failure lets the next attempt start immediately.
                     if let Some(next) = queue.next() {
                         pending.push(attempt(next));
@@ -65,7 +72,10 @@ pub async fn connect(addrs: &[SocketAddr]) -> io::Result<(TcpStream, SocketAddr)
         }
     }
 
-    Err(last_err.unwrap_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no addresses to connect to")))
+    Err(last_err.unwrap_or_else(|| ConnectError {
+        addr: None,
+        source: io::Error::new(io::ErrorKind::NotFound, "no addresses to connect to"),
+    }))
 }
 
 #[cfg(test)]
@@ -85,7 +95,9 @@ mod tests {
     #[tokio::test]
     async fn reports_last_error() {
         let bad: SocketAddr = "127.0.0.1:1".parse().unwrap();
-        assert!(connect(&[bad]).await.is_err());
-        assert!(connect(&[]).await.is_err());
+        let err = connect(&[bad]).await.unwrap_err();
+        assert_eq!(err.addr, Some(bad));
+        assert!(!err.source.to_string().contains("127.0.0.1"));
+        assert_eq!(connect(&[]).await.unwrap_err().addr, None);
     }
 }

@@ -78,6 +78,12 @@ pub async fn run(args: Args) -> Result<u8> {
     let download_mode = args.download || args.output.is_some();
     let mut resume: Option<ResumeState> = None;
     if let Some(out) = &args.output {
+        if args.resume && download::is_direct_target(out) {
+            return Err(Error::usage(format!(
+                "--continue needs a regular file, not '{}'",
+                out.display()
+            )));
+        }
         if args.resume {
             if std::fs::symlink_metadata(out).is_ok() && !args.overwrite {
                 return Err(Error::usage(format!(
@@ -481,6 +487,9 @@ async fn save_body(
     read_timeout: Option<Duration>,
 ) -> Result<()> {
     let (target, policy) = match &args.output {
+        Some(p) if download::is_direct_target(p) => {
+            return save_direct(args, p, body, content_length, read_timeout).await;
+        }
         Some(p) => (p.clone(), NamePolicy::Exact),
         None => (
             PathBuf::from(download::choose_filename(headers, url)),
@@ -569,6 +578,56 @@ async fn save_body(
             "Saved to '{}' ({})",
             output::sanitize::sanitize_str(&path.display().to_string()),
             progress.summary()
+        );
+    }
+    Ok(())
+}
+
+/// Write the body straight to stdout (`-o -`) or to a device such as
+/// `/dev/null`: no partial file, no rename, no fsync.
+async fn save_direct(
+    args: &Args,
+    path: &std::path::Path,
+    body: Incoming,
+    content_length: Option<u64>,
+    read_timeout: Option<Duration>,
+) -> Result<()> {
+    use std::io::Write as _;
+
+    if let (Some(max), Some(len)) = (args.max_filesize, content_length)
+        && len > max
+    {
+        return Err(Error::LimitExceeded(format!(
+            "response body is {len} bytes, above --max-filesize {max}"
+        )));
+    }
+    let to_stdout = path.as_os_str() == "-";
+    let mut out = std::io::BufWriter::with_capacity(256 * 1024, download::open_direct(path).await?);
+    let show_progress = !args.quiet && std::io::stderr().is_terminal();
+    let mut progress = Progress::new(content_length, 0, show_progress);
+    let limits = Limits {
+        max_bytes: args.max_filesize,
+        max_ratio: 0,
+        read_timeout,
+    };
+    let raw = Arc::new(AtomicU64::new(0));
+    let reader = decode::reader(body, &[], raw.clone());
+    let result = response::pump(reader, &raw, limits, |chunk| {
+        out.write_all(chunk)
+            .map_err(|e| Error::io(format!("cannot write '{}'", path.display()), e))?;
+        progress.advance(chunk.len() as u64);
+        Ok(Flow::Continue)
+    })
+    .await;
+    progress.clear();
+    result?;
+    out.flush()
+        .map_err(|e| Error::io(format!("cannot write '{}'", path.display()), e))?;
+    if !args.quiet && !to_stdout {
+        eprintln!(
+            "Wrote {} to '{}'",
+            progress.summary(),
+            output::sanitize::sanitize_str(&path.display().to_string())
         );
     }
     Ok(())

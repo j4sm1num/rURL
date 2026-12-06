@@ -188,26 +188,9 @@ impl Printer {
         }
     }
 
-    fn masked_value(&self, name: &HeaderName, value: &HeaderValue) -> String {
-        let secret = value.is_sensitive()
-            || *name == header::AUTHORIZATION
-            || *name == header::PROXY_AUTHORIZATION
-            || *name == header::COOKIE;
-        if secret && !self.show_secrets {
-            // Keep the scheme ("Basic", "Bearer") visible; hide the credential.
-            let v = String::from_utf8_lossy(value.as_bytes());
-            return match v.split_once(' ') {
-                Some((scheme, _)) if *name != header::COOKIE => format!("{scheme} ****"),
-                _ => "****".to_owned(),
-            };
-        }
-        // Header values may contain obs-text bytes; render them safely.
-        sanitize::sanitize_bytes(value.as_bytes())
-    }
-
     fn headers_block(&self, dest: Dest, headers: &HeaderMap, out: &mut String) {
         for (name, value) in headers {
-            let shown = self.masked_value(name, value);
+            let shown = display_value(name, value, self.show_secrets);
             let name = self.paint(dest, &title_case(name.as_str()), self.theme.header_name);
             let _ = writeln!(out, "{name}: {shown}");
         }
@@ -329,6 +312,42 @@ impl Printer {
     pub fn flush(&mut self) -> Result<()> {
         self.out.flush().map_err(io_err)
     }
+}
+
+/// A header value as printed: secrets are masked unless `show_secrets`, and
+/// everything is made safe for a terminal.
+fn display_value(name: &HeaderName, value: &HeaderValue, show_secrets: bool) -> String {
+    let v = String::from_utf8_lossy(value.as_bytes());
+    if show_secrets {
+        // Header values may contain obs-text bytes; render them safely.
+        return sanitize::sanitize_bytes(value.as_bytes());
+    }
+    if *name == header::SET_COOKIE {
+        // Keep the cookie name and its attributes (Path, Expires, ...); hide the value.
+        let (pair, attrs) = v
+            .split_once(';')
+            .map_or((v.as_ref(), None), |(p, a)| (p, Some(a)));
+        let mut shown = match pair.split_once('=') {
+            Some((cookie, _)) if !cookie.trim().is_empty() => format!("{}=****", cookie.trim()),
+            _ => "****".to_owned(),
+        };
+        if let Some(attrs) = attrs {
+            shown.push(';');
+            shown.push_str(attrs);
+        }
+        return sanitize::sanitize_str(&shown);
+    }
+    if *name == header::COOKIE {
+        return "****".to_owned();
+    }
+    if value.is_sensitive() || *name == header::AUTHORIZATION || *name == header::PROXY_AUTHORIZATION {
+        // Keep the scheme ("Basic", "Bearer") visible; hide the credential.
+        return match v.split_once(' ') {
+            Some((scheme, _)) => format!("{} ****", sanitize::sanitize_str(scheme)),
+            None => "****".to_owned(),
+        };
+    }
+    sanitize::sanitize_bytes(value.as_bytes())
 }
 
 fn binary_notice(style: OutputStyle) -> String {
@@ -556,6 +575,25 @@ mod tests {
         let out = render_text(b"hi\x1b]0;pwned\x07", false, style, &Theme::default()).unwrap();
         assert_eq!(out, "hi\\x1b]0;pwned\\x07\n");
         assert!(render_text(b"\0\x01binary", false, style, &Theme::default()).is_none());
+    }
+
+    #[test]
+    fn masks_secret_headers() {
+        let show = |name: HeaderName, value: &'static str, secrets: bool| {
+            display_value(&name, &HeaderValue::from_static(value), secrets)
+        };
+        assert_eq!(
+            show(header::SET_COOKIE, "sid=abc123; Path=/; HttpOnly", false),
+            "sid=****; Path=/; HttpOnly"
+        );
+        assert_eq!(show(header::SET_COOKIE, "abc123", false), "****");
+        assert_eq!(
+            show(header::SET_COOKIE, "sid=abc123; Path=/", true),
+            "sid=abc123; Path=/"
+        );
+        assert_eq!(show(header::COOKIE, "a=1; b=2", false), "****");
+        assert_eq!(show(header::AUTHORIZATION, "Bearer t0ken", false), "Bearer ****");
+        assert_eq!(show(header::CONTENT_TYPE, "text/plain", false), "text/plain");
     }
 
     #[test]

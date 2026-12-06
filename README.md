@@ -94,7 +94,7 @@ For the full list of flags, run `rurl --help`.
 - **Redirects:** not followed by default; `-F` / `--follow` enables them (up to 10, see `--max-redirects`).
   Downgrades from https to http are refused unless `--allow-insecure-redirect` is given.
   `Authorization`, `Cookie` and `Proxy-Authorization` are dropped when the origin changes.
-- **Secrets:** passwords are kept in `SecretString` and zeroed when freed. Printed output masks them (`Basic ****`) unless `--show-secrets` is given.
+- **Secrets:** passwords are kept in `SecretString` and zeroed when freed. Printed output masks credentials and cookies (`Basic ****`, `Set-Cookie: sid=****; Path=/`) unless `--show-secrets` is given.
   If `-a user` has no password, rurl prompts for it on the terminal; `-a @FILE` and `RURL_AUTH` keep credentials out of the command line.
   With `--netrc`, credentials come from `~/.netrc` (or `$NETRC`); on Unix the file is ignored if anyone but its owner can access it (`chmod 600`).
 - **Terminal:** escape sequences from the server (ANSI/OSC, C1, bidi) are escaped. Binary data is not written to a terminal.
@@ -102,6 +102,7 @@ For the full list of flags, run `rurl --help`.
   Existing files are never overwritten: `-d` picks `name-1.ext`, and `-o` requires `--overwrite`.
   Data is written to `.name.rurl-part`, then `fsync`ed and atomically moved into place. On error or Ctrl-C the partial file is removed.
   Error responses (non-2xx) are not saved to the file.
+  `-o -` writes the body to stdout, and devices such as `/dev/null` are written in place, never replaced.
 - **Limits:** header size, `--max-filesize`, `--max-decoded-size` (1 GiB when printing to a terminal),
   and decompression-bomb protection (`--max-compression-ratio`, 1000 by default once past 64 MiB).
 - **Proxies:** `http_proxy`/`https_proxy`/`all_proxy`/`no_proxy` are supported (domains, CIDR, `*`); proxies must be `http://`.
